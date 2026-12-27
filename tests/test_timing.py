@@ -1,0 +1,53 @@
+import asyncio
+import json
+from pathlib import Path
+
+import pytest
+
+from app.main import app
+
+
+async def post(data):
+    body = (b'--test\r\nContent-Disposition: form-data; name="file"; filename="dog2.jpg"\r\n'
+            b'Content-Type: image/jpeg\r\n\r\n' + data + b'\r\n--test--\r\n')
+    messages = []
+    sent = False
+
+    async def receive():
+        nonlocal sent
+        if sent:
+            await asyncio.Event().wait()
+        sent = True
+        return {"type": "http.request", "body": body}
+
+    async def send(message):
+        messages.append(message)
+
+    scope = dict(type="http", method="POST", path="/predict", query_string=b"",
+                 headers=[(b"content-type", b"multipart/form-data; boundary=test")])
+    await app(scope, receive, send)
+    header = dict(messages[0]["headers"])[b"server-timing"].decode()
+    timings = dict(item.split(";dur=") for item in header.split(", "))
+    body = b"".join(m.get("body", b"") for m in messages)
+    return messages[0]["status"], json.loads(body), timings
+
+
+@pytest.mark.parametrize("backend", ["pytorch", "onnx"])
+def test_timing(monkeypatch, backend):
+    monkeypatch.setenv("INFERENCE_RUNTIME", backend)
+
+    async def check():
+        async with app.router.lifespan_context(app):
+            status, result, times = await post(Path("images/dog2.jpg").read_bytes())
+            assert status == 200
+            assert set(result) == {"filename", "predictions"}
+            assert result["filename"] == "dog2.jpg"
+            assert len(result["predictions"]) == 3
+            assert result["predictions"][0]["Class"] == "German shepherd"
+            assert set(times) == {"decode", "preprocess", "inference", "postprocess", "total"}
+            assert all(0 <= float(t) <= float(times["total"]) for t in times.values())
+            status, _, times = await post(b"broken")
+            assert status == 400
+            assert set(times) == {"total"}
+
+    asyncio.run(check())
