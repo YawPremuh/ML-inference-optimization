@@ -79,3 +79,19 @@ def test_cli_reports(tmp_path, rate, code):
     with pytest.raises(SystemExit) as error:
         main(args)
     assert error.value.code == 2
+
+
+@pytest.mark.parametrize("rates,expected", [
+    ([100]*6, 0), ([80]*6, 12), ([80]*3 + [100]*3, 3)
+])
+def test_sensitivity(rates, expected):
+    from benchmarks.sensitivity import analyze
+    base, candidate = report(), report()
+    result = candidate["results"]["PyTorch"]
+    for trial, rate in zip(result["trials"], rates):
+        trial["throughput_rps"] = rate
+    result["metrics"] = summarize(result["trials"])
+    original, failures, counts = analyze(base, candidate, {"throughput_rps": 10})
+    assert len(failures) == counts["PyTorch", "throughput_rps"] == expected
+    assert counts["ONNX", "throughput_rps"] == 0
+    assert original == (expected == 12)
