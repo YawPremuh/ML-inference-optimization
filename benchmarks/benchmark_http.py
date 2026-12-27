@@ -1,3 +1,5 @@
+import platform
+import subprocess
 import argparse
 import hashlib
 import json
@@ -103,6 +105,13 @@ def benchmark(name, url, image_bytes):
         if runtime != expected[name]:
             raise ValueError(f"Unexpected runtime: {runtime}")
 
+        response = session.get(f"{url}/benchmark-info", timeout=10)
+        if response.status_code == 404:
+            raise RuntimeError("Restart both servers with BENCHMARK_INFO=1")
+        response.raise_for_status()
+        server = response.json()
+        if server["runtime"] != runtime:
+            raise ValueError("Server metadata does not match readiness")
         print(f"Runtime: {runtime}")
 
         # Warmup phase
@@ -185,11 +194,28 @@ def benchmark(name, url, image_bytes):
 
     return {
         "runtime": runtime,
+        "server": server,
         "latency_ms": latency,
         "throughput_rps": throughput,
         "inference_share_pct": inference_share,
         "samples_ms": measurements,
     }
+
+
+def client_info():
+    root = Path(__file__).resolve().parents[1]
+    def git(*args):
+        return subprocess.check_output(
+            ["git", *args], cwd=root, text=True, timeout=3, stderr=subprocess.DEVNULL
+        ).strip()
+    try:
+        revision = git("rev-parse", "HEAD")
+        dirty = bool(git("status", "--porcelain", "--", "app", "benchmarks/*.py", "tests"))
+    except (OSError, subprocess.SubprocessError):
+        revision = dirty = None
+    return {"git_commit": revision, "source_dirty": dirty,
+            "python": platform.python_version(), "numpy": np.__version__,
+            "requests": requests.__version__}
 
 
 def main(argv=None):
@@ -201,7 +227,8 @@ def main(argv=None):
 
     image_bytes = IMAGE_PATH.read_bytes()
     report = {
-        "schema_version": 1,
+        "schema_version": 2,
+        "client": client_info(),
         "started_at_utc": datetime.now(timezone.utc).isoformat(),
         "workload": {
             "image_sha256": hashlib.sha256(image_bytes).hexdigest(),

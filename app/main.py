@@ -1,3 +1,4 @@
+import os
 from io import BytesIO
 from time import perf_counter
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
@@ -152,3 +153,8 @@ async def predict(
         "filename": file.filename,
         "predictions": predictions
     }
+
+# Expose diagnostic information only during local benchmarking.
+if os.getenv("BENCHMARK_INFO") == "1":
+    from app.benchmark_info import server_info
+    app.add_api_route("/benchmark-info", server_info, methods=["GET"])

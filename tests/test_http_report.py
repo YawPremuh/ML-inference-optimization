@@ -10,7 +10,8 @@ def test_json_report(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(bench.requests, "Session", lambda: session)
     client = session.__enter__.return_value
     client.get.return_value.json.side_effect = [
-        {"runtime": "PyTorchRuntime"}, {"runtime": "ONNXRuntime"}
+        {"runtime": "PyTorchRuntime"}, {"runtime": "PyTorchRuntime", "warmup": "model"},
+        {"runtime": "ONNXRuntime"}, {"runtime": "ONNXRuntime", "warmup": "model"}
     ]
     reply = client.post.return_value
     reply.json.return_value = {"predictions": [{"Class": "German shepherd"}]}
@@ -18,10 +19,13 @@ def test_json_report(tmp_path, monkeypatch, capsys):
     path = tmp_path / "results" / "test.json"
     bench.main(["--output", str(path)])
     report = json.loads(path.read_text())
+    assert report["schema_version"] == 2
+    assert "git_commit" in report["client"]
     console = capsys.readouterr().out
     assert set(report["results"]) == {"PyTorch", "ONNX"}
     assert client.post.call_count == 2 * (bench.NUM_REQUESTS + bench.WARMUP_REQUESTS)
     for result in report["results"].values():
+        assert result["server"]["runtime"] == result["runtime"]
         assert len(result["samples_ms"]) == bench.NUM_REQUESTS
         assert result["latency_ms"]["total"]["p95"] == 10
         assert result["inference_share_pct"] == 60
