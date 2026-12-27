@@ -4,3 +4,5 @@ python-multipart==0.0.32
 uvicorn==0.52.1
 msgpack==1.2.1
 setuptools==83.0.0
+numpy==2.4.6
+onnxruntime==1.28.0

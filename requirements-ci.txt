@@ -1,9 +1,5 @@
 # Install the CPU builds of torch and torchvision first (see ci.yml).
 -r requirements-api.txt
-numpy==2.4.6
-onnx==1.22.0
-onnx-ir==1.0.0
-onnxruntime==1.28.0
-onnxscript==0.7.1
+-r requirements-export.txt
 pytest==9.1.1
 requests==2.34.2

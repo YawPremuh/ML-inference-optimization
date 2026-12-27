@@ -2,7 +2,7 @@ name: Inference CI
 
 on:
   push:
-    branches: [main, feature/runtime-abstraction]
+    branches: [main, feature/docker-dual-runtime]
   pull_request:
   workflow_dispatch:
 
@@ -23,6 +23,7 @@ jobs:
           cache: pip
           cache-dependency-path: |
             requirements-api.txt
+            requirements-export.txt
             requirements-ci.txt
       - name: Install CPU dependencies
         run: |
@@ -40,3 +41,19 @@ jobs:
           name: test-results
           path: test-results.xml
           if-no-files-found: warn
+
+  container:
+    needs: correctness
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build dual-runtime image
+        run: docker build --progress=plain -t ml-inference:dual-runtime .
+      - name: Verify PyTorch and ONNX containers
+        run: bash scripts/check-containers.sh
