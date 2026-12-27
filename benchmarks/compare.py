@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from benchmarks.baseline import summarize
+from benchmarks.reporting import write_reports
 
 DEFAULT_POLICY = Path(__file__).with_name("thresholds.json")
 REQUIRED = {"total_p95_ms", "throughput_rps"}
@@ -60,7 +61,10 @@ def validate(report):
 
 
 def compare(base, candidate, policy=DEFAULT_POLICY):
-    limits = load_policy(policy)
+    return _compare(base, candidate, load_policy(policy))
+
+
+def _compare(base, candidate, limits):
     for report in (base, candidate):
         validate(report)
     for key in ("rounds", "workload"):
@@ -86,16 +90,22 @@ def compare(base, candidate, policy=DEFAULT_POLICY):
     return rows
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path)
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--policy", type=Path, default=DEFAULT_POLICY,
                         help="JSON percentage limits (default: thresholds.json)")
-    args = parser.parse_args()
+    parser.add_argument("--report-dir", type=Path, help="New directory for JSON and Markdown")
+    args = parser.parse_args(argv)
     try:
-        rows = compare(json.loads(args.baseline.read_text()), json.loads(args.candidate.read_text()),
-                       policy=args.policy)
+        base = json.loads(args.baseline.read_text())
+        candidate = json.loads(args.candidate.read_text())
+        limits = load_policy(args.policy)
+        rows = _compare(base, candidate, limits)
+        if args.report_dir:
+            write_reports(args.report_dir, base, candidate, limits, rows)
+            print(f"Reports saved in {args.report_dir}")
     except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError) as exc:
         parser.error(str(exc))
     print("Runtime   Metric                 Baseline  Candidate   Change  Status")

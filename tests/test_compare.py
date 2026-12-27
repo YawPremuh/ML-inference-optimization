@@ -53,3 +53,29 @@ def test_invalid(field):
         result["metrics"]["total_p95_ms"]["median"] = 1
     with pytest.raises(ValueError):
         compare(report(), candidate)
+
+
+@pytest.mark.parametrize("rate,code", [(100, 0), (80, 1)])
+def test_cli_reports(tmp_path, rate, code):
+    import json
+    from benchmarks.compare import main
+
+    base, new = tmp_path / "a.json", tmp_path / "b.json"
+    base.write_text(json.dumps(report()))
+    candidate = report()
+    result = candidate["results"]["ONNX"]
+    for trial in result["trials"]:
+        trial["throughput_rps"] = rate
+    result["metrics"] = summarize(result["trials"])
+    new.write_text(json.dumps(candidate))
+    out = tmp_path / "run"
+    args = [str(base), str(new), "--report-dir", str(out)]
+    assert main(args) == code
+    data = json.loads((out / "comparison.json").read_text())
+    assert len(data["metrics"]) == 20
+    assert data["checks"] == 4 and data["failures"] == code
+    assert data["status"] == ("REGRESSION" if code else "PASS")
+    assert data["status"] in (out / "comparison.md").read_text()
+    with pytest.raises(SystemExit) as error:
+        main(args)
+    assert error.value.code == 2
