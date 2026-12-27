@@ -1,3 +1,7 @@
+import argparse
+import hashlib
+import json
+from datetime import datetime, timezone
 from pathlib import Path
 from time import perf_counter
 import numpy as np
@@ -146,6 +150,7 @@ def benchmark(name, url, image_bytes):
         "client"
     ]
 
+    latency = {}
     for stage in stages:
 
         values = [
@@ -157,6 +162,9 @@ def benchmark(name, url, image_bytes):
             values, [50, 95, 99]
         )
 
+        latency[stage] = {
+            "p50": float(p50), "p95": float(p95), "p99": float(p99)
+        }
         print(
             f"{stage:<16}"
             f"{p50:>12.3f}"
@@ -175,13 +183,43 @@ def benchmark(name, url, image_bytes):
 
     print(f"Inference share: {inference_share:.2f}%")
 
+    return {
+        "runtime": runtime,
+        "latency_ms": latency,
+        "throughput_rps": throughput,
+        "inference_share_pct": inference_share,
+        "samples_ms": measurements,
+    }
 
-def main():
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Benchmark local inference services")
+    parser.add_argument("--output", type=Path, help="New JSON report path")
+    args = parser.parse_args(argv)
+    if args.output and args.output.exists():
+        parser.error(f"Report already exists: {args.output}")
 
     image_bytes = IMAGE_PATH.read_bytes()
-
+    report = {
+        "schema_version": 1,
+        "started_at_utc": datetime.now(timezone.utc).isoformat(),
+        "workload": {
+            "image_sha256": hashlib.sha256(image_bytes).hexdigest(),
+            "warmup_requests": WARMUP_REQUESTS,
+            "measured_requests": NUM_REQUESTS,
+            "concurrency": 1,
+        },
+        "results": {},
+    }
     for name, url in RUNTIMES.items():
-        benchmark(name, url, image_bytes)
+        report["results"][name] = benchmark(name, url, image_bytes)
+
+    if args.output:
+        payload = json.dumps(report, indent=2, allow_nan=False)
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        with args.output.open("x", encoding="utf-8") as stream:
+            stream.write(payload + "\n")
+        print(f"Saved {args.output}")
 
 
 if __name__ == "__main__":
