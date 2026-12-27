@@ -1,0 +1,188 @@
+from pathlib import Path
+from time import perf_counter
+import numpy as np
+import requests
+
+
+IMAGE_PATH = Path("images/dog2.jpg")
+
+WARMUP_REQUESTS = 10
+NUM_REQUESTS = 100
+
+RUNTIMES = {
+    "PyTorch": "http://127.0.0.1:8000",
+    "ONNX": "http://127.0.0.1:8001"
+}
+
+
+def parse_server_timing(header):
+    """Extract latency measurements from Server-Timing."""
+
+    timings = {}
+
+    for item in header.split(","):
+        name, duration = item.strip().split(";dur=")
+        timings[name] = float(duration)
+
+    return timings
+
+
+def send_request(session, url, image_bytes):
+    """Send one prediction request and collect timings."""
+
+    files = {
+        "file": (
+            IMAGE_PATH.name,
+            image_bytes,
+            "image/jpeg"
+        )
+    }
+
+    start = perf_counter()
+
+    response = session.post(
+        f"{url}/predict",
+        files=files,
+        timeout=30
+    )
+
+    client_ms = (perf_counter() - start) * 1000
+
+    response.raise_for_status()
+
+    timings = parse_server_timing(
+        response.headers["Server-Timing"]
+    )
+
+    timings["client"] = client_ms
+
+    # Calculate uninstrumented server overhead
+    measured = (
+        timings["decode"]
+        + timings["preprocess"]
+        + timings["inference"]
+        + timings["postprocess"]
+    )
+
+    timings["overhead"] = timings["total"] - measured
+
+    # Validate prediction correctness
+    prediction = response.json()["predictions"][0]
+
+    if prediction["Class"] != "German shepherd":
+        raise ValueError("Unexpected prediction")
+
+    return timings
+
+
+def benchmark(name, url, image_bytes):
+    """Benchmark a running inference service."""
+
+    print(f"\\n===== {name} =====".replace("\\n", "\n"))
+
+    measurements = []
+
+    with requests.Session() as session:
+
+        # Verify runtime identity
+        response = session.get(f"{url}/ready", timeout=10)
+
+        response.raise_for_status()
+
+        runtime = response.json()["runtime"]
+
+        expected = {
+            "PyTorch": "PyTorchRuntime",
+            "ONNX": "ONNXRuntime"
+        }
+
+        if runtime != expected[name]:
+            raise ValueError(f"Unexpected runtime: {runtime}")
+
+        print(f"Runtime: {runtime}")
+
+        # Warmup phase
+        print(f"Warmup requests: {WARMUP_REQUESTS}")
+
+        for _ in range(WARMUP_REQUESTS):
+            send_request(session, url, image_bytes)
+
+        # Measurement phase
+        print(f"Measured requests: {NUM_REQUESTS}")
+
+        start = perf_counter()
+
+        for _ in range(NUM_REQUESTS):
+            timings = send_request(
+                session,
+                url,
+                image_bytes
+            )
+
+            measurements.append(timings)
+
+        elapsed = perf_counter() - start
+
+    throughput = NUM_REQUESTS / elapsed
+
+    # Calculate latency percentiles
+    print()
+    print(
+        f"{'Stage':<16}"
+        f"{'P50':>12}"
+        f"{'P95':>12}"
+        f"{'P99':>12}"
+    )
+
+    print("-" * 52)
+
+    stages = [
+        "decode",
+        "preprocess",
+        "inference",
+        "postprocess",
+        "overhead",
+        "total",
+        "client"
+    ]
+
+    for stage in stages:
+
+        values = [
+            measurement[stage]
+            for measurement in measurements
+        ]
+
+        p50, p95, p99 = np.percentile(
+            values, [50, 95, 99]
+        )
+
+        print(
+            f"{stage:<16}"
+            f"{p50:>12.3f}"
+            f"{p95:>12.3f}"
+            f"{p99:>12.3f}"
+        )
+
+    print("-" * 52)
+
+    print(f"Throughput: {throughput:.2f} requests/sec")
+
+    inference_share = (
+        sum(m["inference"] for m in measurements)
+        / sum(m["total"] for m in measurements)
+    ) * 100
+
+    print(f"Inference share: {inference_share:.2f}%")
+
+
+def main():
+
+    image_bytes = IMAGE_PATH.read_bytes()
+
+    for name, url in RUNTIMES.items():
+        benchmark(name, url, image_bytes)
+
+
+if __name__ == "__main__":
+    main()
