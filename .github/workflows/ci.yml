@@ -23,6 +23,7 @@ jobs:
           cache: pip
           cache-dependency-path: |
             requirements-api.txt
+            requirements-export.txt
             requirements-ci.txt
       - name: Install CPU dependencies
         run: |
