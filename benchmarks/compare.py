@@ -1,12 +1,38 @@
 """Compare two multi-round HTTP reports. Exit 0 pass, 1 regression, 2 invalid."""
 import argparse
+import math
 import json
 from pathlib import Path
 
 from benchmarks.baseline import summarize
 
-# Provisional limits on degradation of the median across rounds.
-LIMITS = {"total_p95_ms": 15, "throughput_rps": 10}
+DEFAULT_POLICY = Path(__file__).with_name("thresholds.json")
+REQUIRED = {"total_p95_ms", "throughput_rps"}
+SUPPORTED = {"throughput_rps"} | {
+    f"{stage}_{quantile}_ms" for stage in ("total", "client", "inference")
+    for quantile in ("p50", "p95", "p99")
+}
+
+
+def load_policy(path):
+    """Limits are maximum allowed percentage degradations, inclusive."""
+    def unique(pairs):
+        values = dict(pairs)
+        if len(values) != len(pairs):
+            raise ValueError("Duplicate policy key")
+        return values
+
+    limits = json.loads(Path(path).read_text(), object_pairs_hook=unique)
+    if not isinstance(limits, dict) or not REQUIRED.issubset(limits):
+        raise ValueError("Policy requires total_p95_ms and throughput_rps")
+    for key, value in limits.items():
+        if key not in SUPPORTED:
+            raise ValueError(f"Unknown policy metric: {key}")
+        if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+            raise ValueError(f"Expected finite nonnegative percentage for {key}")
+        if key == "throughput_rps" and value >= 100:
+            raise ValueError("Throughput drop limit must be below 100%")
+    return limits
 
 
 def validate(report):
@@ -33,7 +59,8 @@ def validate(report):
             raise ValueError(f"{name}: summary disagrees with trial metrics")
 
 
-def compare(base, candidate):
+def compare(base, candidate, policy=DEFAULT_POLICY):
+    limits = load_policy(policy)
     for report in (base, candidate):
         validate(report)
     for key in ("rounds", "workload"):
@@ -53,8 +80,8 @@ def compare(base, candidate):
             change = (after / before - 1) * 100
             degradation = -change if key == "throughput_rps" else change
             status = "INFO"
-            if key in LIMITS:
-                status = "FAIL" if degradation > LIMITS[key] + 1e-9 else "PASS"
+            if key in limits:
+                status = "FAIL" if degradation > limits[key] + 1e-9 else "PASS"
             rows.append((name, key, before, after, change, status))
     return rows
 
@@ -63,9 +90,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path)
     parser.add_argument("candidate", type=Path)
+    parser.add_argument("--policy", type=Path, default=DEFAULT_POLICY,
+                        help="JSON percentage limits (default: thresholds.json)")
     args = parser.parse_args()
     try:
-        rows = compare(json.loads(args.baseline.read_text()), json.loads(args.candidate.read_text()))
+        rows = compare(json.loads(args.baseline.read_text()), json.loads(args.candidate.read_text()),
+                       policy=args.policy)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError) as exc:
         parser.error(str(exc))
     print("Runtime   Metric                 Baseline  Candidate   Change  Status")
