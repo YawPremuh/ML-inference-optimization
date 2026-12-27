@@ -2,13 +2,13 @@ import torch
 from PIL import Image
 from torchvision.models import ResNet18_Weights
 from app.runtimes.base import InferenceRuntime
-from app.runtimes.pytorch_runtime import PyTorchRuntime
+from app.runtimes.factory import create_runtime
 
 
 weights = ResNet18_Weights.DEFAULT
 preprocess = weights.transforms()
 categories = weights.meta["categories"]
-runtime: InferenceRuntime = PyTorchRuntime()
+runtime: InferenceRuntime = create_runtime()
 
 
 def predict_image(image: Image.Image, top_preds: int = 3):
