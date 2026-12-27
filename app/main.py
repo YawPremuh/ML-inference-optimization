@@ -57,3 +57,29 @@ async def predict(
             status_code=400,
             detail=f"Error: Image file could not be processed: {error}"
         )
+
+@app.get("/live")
+async def live():
+    """Check whether the application is responsive."""
+
+    return {
+        "status": "alive"
+    }
+
+
+@app.get("/ready")
+async def ready(request: Request):
+    """Check whether the inference runtime is initialized."""
+
+    runtime = getattr(request.app.state, "runtime", None)
+
+    if runtime is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Runtime unavailable"
+        )
+
+    return {
+        "status": "ready",
+        "runtime": type(runtime).__name__
+    }
