@@ -1,4 +1,4 @@
-"""Compare two multi-round HTTP reports. Exit 0 pass, 1 regression, 2 invalid."""
+"""Compare two multi-round HTTP reports. Exit 0 pass, 1 regression, 2 invalid, 3 inconclusive."""
 import argparse
 import math
 import json
@@ -6,6 +6,7 @@ from pathlib import Path
 
 from benchmarks.baseline import summarize
 from benchmarks.reporting import write_reports
+from benchmarks.sensitivity import assess
 
 DEFAULT_POLICY = Path(__file__).with_name("thresholds.json")
 REQUIRED = {"total_p95_ms", "throughput_rps"}
@@ -97,23 +98,32 @@ def main(argv=None):
     parser.add_argument("--policy", type=Path, default=DEFAULT_POLICY,
                         help="JSON percentage limits (default: thresholds.json)")
     parser.add_argument("--report-dir", type=Path, help="New directory for JSON and Markdown")
+    parser.add_argument("--check-stability", action="store_true",
+                        help="Exit 3 if omitting any one round changes the overall verdict")
     args = parser.parse_args(argv)
     try:
         base = json.loads(args.baseline.read_text())
         candidate = json.loads(args.candidate.read_text())
         limits = load_policy(args.policy)
         rows = _compare(base, candidate, limits)
+        stability = assess(base, candidate, limits, rows) if args.check_stability else None
+        verdict = "REGRESSION" if any(r[-1] == "FAIL" for r in rows) else "PASS"
+        if stability and stability["verdict_changes"]:
+            verdict = "INCONCLUSIVE"
         if args.report_dir:
-            write_reports(args.report_dir, base, candidate, limits, rows)
+            write_reports(args.report_dir, base, candidate, limits, rows, verdict, stability)
             print(f"Reports saved in {args.report_dir}")
     except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError) as exc:
         parser.error(str(exc))
     print("Runtime   Metric                 Baseline  Candidate   Change  Status")
     for name, key, before, after, change, status in rows:
         print(f"{name:9} {key:21} {before:9.3f} {after:10.3f} {change:+8.2f}%  {status}")
-    failed = any(row[-1] == "FAIL" for row in rows)
-    print("REGRESSION" if failed else "PASS")
-    return int(failed)
+    if stability:
+        print(f"Verdict changes: {stability['verdict_changes']}/{stability['checks']}")
+    if verdict == "INCONCLUSIVE":
+        print("Collect fresh reference and candidate runs before deciding.")
+    print(verdict)
+    return {"PASS": 0, "REGRESSION": 1, "INCONCLUSIVE": 3}[verdict]
 
 
 if __name__ == "__main__":

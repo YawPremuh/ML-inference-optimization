@@ -95,3 +95,26 @@ def test_sensitivity(rates, expected):
     assert len(failures) == counts["PyTorch", "throughput_rps"] == expected
     assert counts["ONNX", "throughput_rps"] == 0
     assert original == (expected == 12)
+
+
+@pytest.mark.parametrize("slow,code,status", [
+    (0, 0, "PASS"), (3, 3, "INCONCLUSIVE"), (6, 1, "REGRESSION")
+])
+def test_stable_cli(tmp_path, slow, code, status, capsys):
+    import json
+    from benchmarks.compare import main
+    base, new = tmp_path / "a.json", tmp_path / "b.json"
+    base.write_text(json.dumps(report()))
+    candidate = report()
+    result = candidate["results"]["ONNX"]
+    for trial in result["trials"][:slow]:
+        trial["throughput_rps"] = 80
+    result["metrics"] = summarize(result["trials"])
+    new.write_text(json.dumps(candidate))
+    out = tmp_path / "run"
+    assert main([str(base), str(new), "--report-dir", str(out), "--check-stability"]) == code
+    assert capsys.readouterr().out.strip().endswith(status)
+    data = json.loads((out / "comparison.json").read_text())
+    assert data["status"] == status
+    assert data["stability"]["verdict_changes"] == (3 if slow == 3 else 0)
+    assert status in (out / "comparison.md").read_text()

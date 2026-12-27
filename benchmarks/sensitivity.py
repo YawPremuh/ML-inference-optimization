@@ -4,11 +4,15 @@ import json
 from pathlib import Path
 
 from benchmarks.baseline import summarize
-from benchmarks.compare import DEFAULT_POLICY, _compare, load_policy
+
 
 
 def analyze(base, candidate, limits):
-    rows = _compare(base, candidate, limits)
+    from benchmarks.compare import _compare
+    return omissions(base, candidate, limits, _compare(base, candidate, limits))
+
+
+def omissions(base, candidate, limits, rows):
     n = base["rounds"]
     if n < 4:
         raise ValueError("At least four rounds required")
@@ -32,7 +36,15 @@ def analyze(base, candidate, limits):
     return any(row[-1] == "FAIL" for row in rows), failures, counts
 
 
+def assess(base, candidate, limits, rows):
+    failed, failures, _ = omissions(base, candidate, limits, rows)
+    checks = 2 * base["rounds"]
+    flips = checks - len(failures) if failed else len(failures)
+    return {"checks": checks, "verdict_changes": flips}
+
+
 def main():
+    from benchmarks.compare import DEFAULT_POLICY, load_policy
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
     parser.add_argument("candidate", type=Path)
