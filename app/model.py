@@ -1,24 +1,44 @@
+from time import perf_counter
 import torch
 from PIL import Image
-from torchvision.models import resnet18, ResNet18_Weights
+from torchvision.models import ResNet18_Weights
+from app.runtimes.base import InferenceRuntime
 
-#set up ResNet18 as model
+
 weights = ResNet18_Weights.DEFAULT
-model = resnet18(weights=weights)
-model.eval()
 preprocess = weights.transforms()
 categories = weights.meta["categories"]
 
-def predict_image(image: Image.Image, top_preds: int = 3):
+
+def predict_image(
+    image: Image.Image,
+    runtime: InferenceRuntime,
+    top_preds: int = 3,
+    *,
+    timings: dict[str, float] | None = None
+):
+    """Run image classification with optional performance metrics."""
+
+    # Start preprocessing
+    start = perf_counter()
 
     image = image.convert("RGB")
+
     input_tensor = preprocess(image)
+
     input_batch = input_tensor.unsqueeze(0)
 
-    with torch.inference_mode():
-        output = model(input_batch)
+    # End preprocessing
+    prepared = perf_counter()
 
-    probabilities = torch.softmax(output[0], dim=0)
+    # Run model inference
+    logits = runtime.infer(input_batch)
+
+    # End inference
+    inferred = perf_counter()
+
+    # Postprocessing
+    probabilities = torch.softmax(logits[0], dim=0)
 
     top_probs, top_indices = torch.topk(probabilities, top_preds)
 
@@ -28,6 +48,17 @@ def predict_image(image: Image.Image, top_preds: int = 3):
         predictions.append({
             "Class": categories[class_index.item()],
             "Confidence": round(probability.item() * 100, 2)
-            })
+        })
+
+    # Record performance metrics
+    if timings is not None:
+
+        end = perf_counter()
+
+        timings.update(
+            preprocess=(prepared - start) * 1000,
+            inference=(inferred - prepared) * 1000,
+            postprocess=(end - inferred) * 1000,
+        )
 
     return predictions
