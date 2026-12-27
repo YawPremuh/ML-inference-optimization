@@ -2,16 +2,17 @@ import torch
 from PIL import Image
 from torchvision.models import ResNet18_Weights
 from app.runtimes.base import InferenceRuntime
-from app.runtimes.factory import create_runtime
-
 
 weights = ResNet18_Weights.DEFAULT
 preprocess = weights.transforms()
 categories = weights.meta["categories"]
-runtime: InferenceRuntime = create_runtime()
 
 
-def predict_image(image: Image.Image, top_preds: int = 3):
+def predict_image(
+    image: Image.Image,
+    runtime: InferenceRuntime,
+    top_preds: int = 3
+):
     """Preprocess an image and return top predictions."""
 
     image = image.convert("RGB")
