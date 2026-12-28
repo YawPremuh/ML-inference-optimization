@@ -1,0 +1,113 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: inference-prometheus, namespace: default}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: inference-prometheus, namespace: default}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: inference-prometheus, namespace: default}
+subjects:
+  - {kind: ServiceAccount, name: inference-prometheus, namespace: default}
+roleRef: {kind: Role, name: inference-prometheus, apiGroup: rbac.authorization.k8s.io}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: inference-prometheus, namespace: default}
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 5s
+      scrape_timeout: 3s
+    scrape_configs:
+      - job_name: ml-inference
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names: [default]
+            selectors:
+              - role: pod
+                label: app=ml-inference
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_container_port_name, __meta_kubernetes_pod_ready]
+            regex: 'http;true'
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: inference-prometheus, namespace: default}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: standard
+  resources:
+    requests: {storage: 1Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: inference-prometheus, namespace: default}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: inference-prometheus}
+  template:
+    metadata:
+      labels: {app: inference-prometheus}
+    spec:
+      serviceAccountName: inference-prometheus
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v3.13.7
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --storage.tsdb.retention.time=24h
+            - --storage.tsdb.retention.size=600MB
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          ports:
+            - {name: web, containerPort: 9090}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          readinessProbe:
+            httpGet: {path: /-/ready, port: web}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /-/healthy, port: web}
+            periodSeconds: 15
+            failureThreshold: 5
+          volumeMounts:
+            - {name: config, mountPath: /etc/prometheus, readOnly: true}
+            - {name: data, mountPath: /prometheus}
+      volumes:
+        - name: config
+          configMap: {name: inference-prometheus}
+        - name: data
+          persistentVolumeClaim: {claimName: inference-prometheus}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: inference-prometheus, namespace: default}
+spec:
+  type: ClusterIP
+  selector: {app: inference-prometheus}
+  ports:
+    - {name: web, port: 9090, targetPort: web}

@@ -4,7 +4,7 @@ from pathlib import Path
 
 K = ["kubectl", "--context", "kind-ml-inference", "-n", "default"]
 D = "deployment/ml-inference"
-IMAGE = "ml-inference:k8s-v1"
+IMAGE = "ml-inference:async-v1"
 CLIENT = r'''
 import sys, json, time, http.client, base64
 image = base64.b64decode(sys.stdin.readline())

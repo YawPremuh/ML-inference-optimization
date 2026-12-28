@@ -1,0 +1,6 @@
+trial,requests,failures,endpoints_s,response_s
+trial_1,193,0,4.13,4.16
+trial_2,202,0,4.13,4.17
+trial_3,173,0,4.14,4.39
+trial_4,188,0,4.2,4.64
+trial_5,196,0,4.13,4.27

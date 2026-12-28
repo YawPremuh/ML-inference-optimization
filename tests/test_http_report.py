@@ -40,3 +40,16 @@ def test_preserve_report(tmp_path):
     with pytest.raises(SystemExit):
         bench.main(["--output", str(path)])
     assert path.read_text() == "original"
+
+
+def test_queue_time_excluded_from_overhead():
+    client = MagicMock()
+    reply = client.post.return_value
+    reply.json.return_value = {"predictions": [{"Class": "German shepherd"}]}
+    reply.headers = {"Server-Timing": (
+        "queue;dur=8, decode;dur=1, preprocess;dur=2, inference;dur=6, "
+        "postprocess;dur=0.5, total;dur=18"
+    )}
+    result = bench.send_request(client, "http://test", b"input")
+    assert result["queue"] == 8
+    assert result["overhead"] == 0.5

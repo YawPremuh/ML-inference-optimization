@@ -37,7 +37,7 @@ spec:
 
       containers:
         - name: inference
-          image: ml-inference:k8s-v1
+          image: ml-inference:async-v1
           imagePullPolicy: Never
 
           ports:
@@ -55,6 +55,15 @@ spec:
 
             - name: WARMUP_STRATEGY
               value: "model"
+
+            - name: TORCH_INTRA_THREADS
+              value: "4"
+
+            - name: INFERENCE_WORKERS
+              value: "1"
+
+            - name: INFERENCE_QUEUE_SIZE
+              value: "16"
 
             - name: BENCHMARK_INFO
               value: "0"

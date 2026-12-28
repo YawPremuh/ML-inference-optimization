@@ -7,3 +7,7 @@ __pycache__/
 models/*.onnx
 !models/.gitkeep
 benchmarks/input.npy
+# Local experiment output
+/benchmarks/baselines/
+/benchmarks/reports/
+/test-results.xml

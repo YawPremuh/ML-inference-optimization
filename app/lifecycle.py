@@ -1,3 +1,4 @@
+from app.execution import InferencePool
 import os
 import logging
 from io import BytesIO
@@ -151,6 +152,7 @@ async def lifespan(app: FastAPI):
             median(samples[1:])
         )
 
+    app.state.pool = InferencePool()
     app.state.runtime = runtime
     app.state.warmup_strategy = strategy
 
@@ -158,6 +160,8 @@ async def lifespan(app: FastAPI):
         yield
 
     finally:
+        await app.state.pool.close()
+        del app.state.pool
         del app.state.runtime
         del app.state.warmup_strategy
 
