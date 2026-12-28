@@ -5,6 +5,10 @@ from app.resources import Resources
 
 registry = CollectorRegistry()
 registry.register(Resources())
+threads = Gauge(
+    "ml_torch_threads", "PyTorch thread settings at model initialization.",
+    ["pool"], registry=registry,
+)
 requests = Counter(
     "ml_prediction_requests_total", "Prediction requests by HTTP status.",
     ["runtime", "status"], registry=registry,
