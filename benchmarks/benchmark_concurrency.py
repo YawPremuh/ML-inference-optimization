@@ -72,10 +72,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
+    sweep(None, [2] if args.smoke else [1, 2, 4, 8, 16], 32 if args.smoke else 320)
+
+
+def sweep(folder, levels, count=320):
     threads = int(settings() or 8)
     pods = replicas()
     client = "concurrency-" + str(time.time_ns())
-    folder = Path("benchmarks/reports/concurrency") / client
+    folder = folder or Path("benchmarks/reports/concurrency") / client
     folder.mkdir(parents=True)
     print(folder, flush=True)
     image = Path("images/dog2.jpg").read_bytes()
@@ -85,8 +89,7 @@ def main():
     results = []
     try:
         k("wait", "--for=condition=Ready", "pod/"+client, "--timeout=60s")
-        for n in ([2] if args.smoke else [1, 2, 4, 8, 16]):
-            count = 32 if args.smoke else 320
+        for n in levels:
             raw = k("exec", "-i", client, "--", "python", "-c", CLIENT,
                     json.dumps(pods), str(n), str(count), data=image)
             (folder / f"clients-{n}.json").write_text(raw)
