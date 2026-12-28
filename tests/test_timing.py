@@ -44,11 +44,11 @@ def test_timing(monkeypatch, backend):
             assert result["filename"] == "dog2.jpg"
             assert len(result["predictions"]) == 3
             assert result["predictions"][0]["Class"] == "German shepherd"
-            assert set(times) == {"decode", "preprocess", "inference", "postprocess", "total"}
+            assert set(times) == {"queue", "decode", "preprocess", "inference", "postprocess", "total"}
             assert all(0 <= float(t) <= float(times["total"]) for t in times.values())
             status, _, times = await post(b"broken")
             assert status == 400
-            assert set(times) == {"total"}
+            assert set(times) == {"queue", "total"}
 
     asyncio.run(check())
 
@@ -97,5 +97,51 @@ def test_prediction_metrics(monkeypatch, backend):
             assert b"ml_prediction_duration_seconds_bucket" in body
             assert runtime.encode() in body
             assert counts() == previous
+
+    asyncio.run(check())
+
+
+def test_live_and_overload_during_inference(monkeypatch):
+    import threading
+    from app import main
+
+    entered = threading.Event()
+    release = threading.Event()
+    monkeypatch.setenv("INFERENCE_WORKERS", "1")
+    monkeypatch.setenv("INFERENCE_QUEUE_SIZE", "0")
+
+    def blocked(*args):
+        entered.set()
+        assert release.wait(5)
+        return []
+
+    monkeypatch.setattr(main, "run_pipeline", blocked)
+
+    async def check():
+        async with app.router.lifespan_context(app):
+            async def get(path):
+                messages = []
+
+                async def receive():
+                    return {"type": "http.request", "body": b""}
+
+                async def send(message):
+                    messages.append(message)
+
+                await app(dict(type="http", method="GET", path=path,
+                               query_string=b"", headers=[]), receive, send)
+                return messages[0]["status"]
+
+            job = asyncio.create_task(post(b"test"))
+            try:
+                assert await asyncio.to_thread(entered.wait, 2)
+                for path in ("/live", "/ready", "/metrics"):
+                    assert await asyncio.wait_for(get(path), 2) == 200
+                job.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await job
+                assert (await post(b"test"))[0] == 503
+            finally:
+                release.set()
 
     asyncio.run(check())

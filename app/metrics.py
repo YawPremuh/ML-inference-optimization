@@ -28,6 +28,6 @@ latency = Histogram(
 
 def record(runtime, status, timings):
     requests.labels(runtime, str(status)).inc()
-    for stage in ("decode", "preprocess", "inference", "postprocess", "total"):
+    for stage in ("queue", "decode", "preprocess", "inference", "postprocess", "total"):
         if stage in timings:
             latency.labels(runtime, stage).observe(timings[stage] / 1000)

@@ -143,8 +143,17 @@ async def predict(
 
     contents = await file.read()
 
-    timings = request.state.timings
+    predictions = await request.app.state.pool.run(
+        run_pipeline, contents, request.app.state.runtime, request.state.timings
+    )
 
+    return {
+        "filename": file.filename,
+        "predictions": predictions
+    }
+
+
+def run_pipeline(contents, runtime, timings):
     # Measure image decoding
     start = perf_counter()
 
@@ -169,16 +178,11 @@ async def predict(
             perf_counter() - start
         ) * 1000
 
-        predictions = predict_image(
+        return predict_image(
             image,
-            request.app.state.runtime,
+            runtime,
             timings=timings
         )
-
-    return {
-        "filename": file.filename,
-        "predictions": predictions
-    }
 
 # Expose diagnostic information only during local benchmarking.
 if os.getenv("BENCHMARK_INFO") == "1":
