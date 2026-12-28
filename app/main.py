@@ -2,6 +2,9 @@ import os
 from io import BytesIO
 from time import perf_counter
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from app import metrics
 from PIL import Image
 from app.lifecycle import lifespan
 from app.model import predict_image
@@ -37,10 +40,16 @@ class PredictionTiming:
 
         start = perf_counter()
 
+        backend = getattr(app.state, "runtime", None)
+        runtime = type(backend).__name__ if backend is not None else "unavailable"
+        status = 500
+
         async def send_timed(message):
+            nonlocal status
 
             if message["type"] == "http.response.start":
 
+                status = message["status"]
                 pod_name = os.getenv("POD_NAME")
 
                 if pod_name:
@@ -63,10 +72,20 @@ class PredictionTiming:
 
             await send(message)
 
-        await self.app(scope, receive, send_timed)
+        with metrics.active.labels(runtime).track_inprogress():
+            try:
+                await self.app(scope, receive, send_timed)
+            finally:
+                metrics.record(runtime, status, timings)
 
 
 app.add_middleware(PredictionTiming)
+
+
+@app.get("/metrics", include_in_schema=False)
+def scrape_metrics():
+    return Response(generate_latest(metrics.registry),
+                    headers={"Content-Type": CONTENT_TYPE_LATEST})
 
 
 @app.get("/")

@@ -51,3 +51,51 @@ def test_timing(monkeypatch, backend):
             assert set(times) == {"total"}
 
     asyncio.run(check())
+
+
+@pytest.mark.parametrize("backend", ["pytorch", "onnx"])
+def test_prediction_metrics(monkeypatch, backend):
+    from app.metrics import registry
+    monkeypatch.setenv("INFERENCE_RUNTIME", backend)
+
+    async def check():
+        async with app.router.lifespan_context(app):
+            runtime = type(app.state.runtime).__name__
+
+            def sample(name, **labels):
+                return registry.get_sample_value(
+                    "ml_prediction_" + name, dict(runtime=runtime, **labels)
+                ) or 0
+
+            def counts():
+                return [sample("requests_total", status=s) for s in ("200", "400")] + [
+                    sample("duration_seconds_count", stage=s) for s in ("total", "inference")
+                ]
+
+            before = counts()
+            initial = sample("duration_seconds_sum", stage="inference")
+            _, _, times = await post(Path("images/dog2.jpg").read_bytes())
+            await post(b"broken")
+            assert [a-b for a, b in zip(counts(), before)] == [1, 1, 2, 1]
+            assert sample("in_flight") == 0
+            elapsed = sample("duration_seconds_sum", stage="inference") - initial
+            assert elapsed == pytest.approx(float(times["inference"]) / 1000, abs=1e-6)
+            messages = []
+
+            async def send(message):
+                messages.append(message)
+
+            async def receive():
+                return {"type": "http.request", "body": b""}
+
+            previous = counts()
+            await app(dict(type="http", method="GET", path="/metrics", headers=[],
+                           query_string=b""), receive, send)
+            assert messages[0]["status"] == 200
+            assert dict(messages[0]["headers"])[b"content-type"].startswith(b"text/plain")
+            body = messages[-1]["body"]
+            assert b"ml_prediction_duration_seconds_bucket" in body
+            assert runtime.encode() in body
+            assert counts() == previous
+
+    asyncio.run(check())
