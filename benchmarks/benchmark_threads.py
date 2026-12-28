@@ -30,7 +30,7 @@ def snapshot():
                         if line.startswith(("ml_cgroup_", "ml_torch_threads"))}
     return result
 
-def predict():
+def predict(with_timing=False):
     c = http.client.HTTPConnection("ml-inference", 80, timeout=5)
     t = time.perf_counter()
     try:
@@ -42,6 +42,8 @@ def predict():
         pod = r.getheader("X-Pod-Name")
         if r.status != 200 or pod not in pods or json.loads(data)["predictions"][0]["Class"]!="German shepherd":
             raise ValueError((r.status,pod))
+        if with_timing:
+            return pod, ms, r.getheader("Server-Timing", "")
         return [pod,ms]
     finally:
         c.close()
@@ -69,13 +71,18 @@ def k(*args, data=None):
     return subprocess.check_output(K + list(args), input=data, timeout=240).decode().strip()
 
 
-def settings():
+def settings(expected_image=IMAGE):
     d = json.loads(k("get", DEPLOY, "-o", "json"))
     c = d["spec"]["template"]["spec"]["containers"][0]
     env = {e["name"]: e.get("value", "") for e in c["env"]}
-    if (d["spec"]["replicas"] != 2 or c["image"] != IMAGE or
+    if (d["spec"]["replicas"] != 2 or c["image"] != expected_image or
             env.get("INFERENCE_RUNTIME") != "pytorch" or env.get("WARMUP_STRATEGY") != "model"):
-        raise RuntimeError("Expected two threads-v1 PyTorch replicas with model warmup")
+        raise RuntimeError(f"Expected two {expected_image} PyTorch replicas with model warmup")
+    if expected_image == "ml-inference:async-v1" and (
+        env.get("INFERENCE_WORKERS", "1") != "1" or
+        env.get("INFERENCE_QUEUE_SIZE", "16") != "16" or env.get(KEY) != "4"
+    ):
+        raise RuntimeError("Expected 4 intra-op threads, 1 worker and 16 queue slots")
     return env.get(KEY)
 
 

@@ -23,8 +23,8 @@ def worker(index):
     for i in range(index, count, clients):
         start = time.perf_counter()
         try:
-            pod, ms = predict()
-            rows.append(dict(id=i, pod=pod, ms=ms))
+            pod, ms, header = predict(with_timing=True)
+            rows.append(dict(id=i, pod=pod, ms=ms, timing=header))
         except Exception as e:
             rows.append(dict(id=i, error=str(e), ms=(time.perf_counter()-start)*1000))
     return rows
@@ -38,6 +38,31 @@ with ThreadPoolExecutor(max_workers=clients) as pool:
 after = snapshot()
 print(json.dumps(dict(clients=clients, rows=rows, elapsed=elapsed, before=before, after=after)))
 '''
+
+
+ASYNC_IMAGE = "ml-inference:async-v1"
+
+
+def stages(rows, image):
+    if not image or not rows:
+        return {}
+    names = ["inference", "total"]
+    if image == ASYNC_IMAGE:
+        names.append("queue")
+    values = {name: [] for name in names}
+    for row in rows:
+        fields = dict(part.strip().split(";dur=", 1) for part in row["timing"].split(","))
+        for name in names:
+            value = float(fields.get(name, "nan"))
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(f"Invalid or missing {name} timing")
+            values[name].append(value)
+    result = {}
+    for name, samples in values.items():
+        result[name + "_p95_ms"] = round(sorted(samples)[math.ceil(.95 * len(samples))-1], 3)
+        result[name + "_share_pct"] = round(100 * sum(samples) / sum(values["total"]), 2)
+    result.pop("total_share_pct")
+    return result
 
 
 def summarize(data, threads):
@@ -58,7 +83,7 @@ def summarize(data, threads):
             totals[key] += delta
     def percentile(q):
         return round(times[math.ceil(q*len(times))-1], 2) if times else None
-    return dict(clients=data["clients"], threads=threads, successes=len(ok),
+    return dict(**stages(ok, data.get("image")), clients=data["clients"], threads=threads, successes=len(ok),
                 errors=len(data["rows"])-len(ok), pods=dict(Counter(r["pod"] for r in ok)),
                 rps=round(len(ok)/data["elapsed"], 2),
                 p50_ms=round(median(times), 2) if times else None,
@@ -71,12 +96,13 @@ def summarize(data, threads):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--image", choices=[IMAGE, ASYNC_IMAGE], default=IMAGE)
     args = parser.parse_args()
-    sweep(None, [2] if args.smoke else [1, 2, 4, 8, 16], 32 if args.smoke else 320)
+    sweep(None, [2] if args.smoke else [1, 2, 4, 8, 16], 32 if args.smoke else 320, args.image)
 
 
-def sweep(folder, levels, count=320):
-    threads = int(settings() or 8)
+def sweep(folder, levels, count=320, expected_image=IMAGE):
+    threads = int(settings(expected_image) or 8)
     pods = replicas()
     client = "concurrency-" + str(time.time_ns())
     folder = folder or Path("benchmarks/reports/concurrency") / client
@@ -92,10 +118,12 @@ def sweep(folder, levels, count=320):
         for n in levels:
             raw = k("exec", "-i", client, "--", "python", "-c", CLIENT,
                     json.dumps(pods), str(n), str(count), data=image)
-            (folder / f"clients-{n}.json").write_text(raw)
+            data = json.loads(raw)
+            data["image"] = expected_image
+            (folder / f"clients-{n}.json").write_text(json.dumps(data))
             if replicas() != pods:
                 raise RuntimeError("Replica change during test")
-            result = summarize(json.loads(raw), threads)
+            result = summarize(data, threads)
             print(result, flush=True)
             results.append(result)
             (folder / "summary.json").write_text(json.dumps(results, indent=2))

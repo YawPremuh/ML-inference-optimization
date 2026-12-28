@@ -16,3 +16,15 @@ def test_failed_requests_excluded_from_goodput():
     assert result["throttled_pct"] == 20
     with pytest.raises(RuntimeError):
         summarize(data, 1)
+
+
+def test_stage_shares_and_legacy_reports():
+    from benchmarks.benchmark_concurrency import stages, ASYNC_IMAGE
+    rows = [{"timing": "inference;dur=2, queue;dur=6, total;dur=10"},
+            {"timing": "queue;dur=1, total;dur=4, inference;dur=1"}]
+    summary = stages(rows, ASYNC_IMAGE)
+    assert summary["queue_share_pct"] == 50
+    assert summary["inference_p95_ms"] == 2
+    assert stages([{}], None) == {}
+    with pytest.raises(ValueError):
+        stages([{"timing": "inference;dur=2, total;dur=4"}], ASYNC_IMAGE)
