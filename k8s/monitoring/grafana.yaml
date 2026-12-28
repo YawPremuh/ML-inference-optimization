@@ -1,0 +1,560 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: inference-grafana, namespace: default}
+data:
+  datasource.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Inference Prometheus
+        uid: inference-prom
+        type: prometheus
+        access: proxy
+        url: http://inference-prometheus:9090
+        isDefault: true
+        editable: false
+        jsonData:
+          timeInterval: 5s
+  provider.yaml: |
+    apiVersion: 1
+    providers:
+      - name: inference
+        type: file
+        disableDeletion: true
+        options:
+          path: /etc/inference
+  dashboard.json: |
+    {
+      "uid": "ml-inference",
+      "title": "ML Inference Operations",
+      "schemaVersion": 39,
+      "version": 1,
+      "refresh": "10s",
+      "time": {
+        "from": "now-15m",
+        "to": "now"
+      },
+      "panels": [
+        {
+          "id": 1,
+          "title": "Healthy targets",
+          "type": "stat",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "inference-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 6,
+            "h": 4
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "orientation": "horizontal",
+            "graphMode": "none",
+            "colorMode": "value",
+            "displayMode": "gradient"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(up{job=\"ml-inference\"})",
+              "legendFormat": "Healthy targets",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "inference-prom"
+              },
+              "instant": true,
+              "range": false
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "title": "Requests \u00b7 current pods",
+          "type": "stat",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "inference-prom"
+          },
+          "gridPos": {
+            "x": 6,
+            "y": 0,
+            "w": 6,
+            "h": 4
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "orientation": "horizontal",
+            "graphMode": "none",
+            "colorMode": "value",
+            "displayMode": "gradient"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(ml_prediction_requests_total{job=\"ml-inference\"})",
+              "legendFormat": "Requests \u00b7 current pods",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "inference-prom"
+              },
+              "instant": true,
+              "range": false
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "title": "Requests / second \u00b7 1m",
+          "type": "stat",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "inference-prom"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 0,
+            "w": 6,
+            "h": 4
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "orientation": "horizontal",
+            "graphMode": "none",
+            "colorMode": "value",
+            "displayMode": "gradient"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(rate(ml_prediction_requests_total{job=\"ml-inference\"}[1m]))",
+              "legendFormat": "Requests / second \u00b7 1m",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "inference-prom"
+              },
+              "instant": true,
+              "range": false
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "title": "HTTP 5xx \u00b7 1m",
+          "type": "stat",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "inference-prom"
+          },
+          "gridPos": {
+            "x": 18,
+            "y": 0,
+            "w": 6,
+            "h": 4
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "orientation": "horizontal",
+            "graphMode": "none",
+            "colorMode": "value",
+            "displayMode": "gradient"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "100 * (sum(rate(ml_prediction_requests_total{job=\"ml-inference\",status=~\"5..\"}[1m])) or vector(0)) / (sum(rate(ml_prediction_requests_total{job=\"ml-inference\"}[1m])) > 0)",
+              "legendFormat": "HTTP 5xx \u00b7 1m",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "inference-prom"
+              },
+              "instant": true,
+              "range": false
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "title": "Throughput by pod \u00b7 1m",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "inference-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 4,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by(pod) (rate(ml_prediction_requests_total{job=\"ml-inference\"}[1m]))",
+              "legendFormat": "{{pod}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "inference-prom"
+              },
+              "instant": false,
+              "range": true
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "title": "Server latency \u00b7 1m",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "inference-prom"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 4,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ms",
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "1000 * histogram_quantile(0.5, sum by(le) (rate(ml_prediction_duration_seconds_bucket{job=\"ml-inference\",stage=\"total\"}[1m])))",
+              "legendFormat": "P50",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "inference-prom"
+              },
+              "instant": false,
+              "range": true
+            },
+            {
+              "refId": "B",
+              "expr": "1000 * histogram_quantile(0.95, sum by(le) (rate(ml_prediction_duration_seconds_bucket{job=\"ml-inference\",stage=\"total\"}[1m])))",
+              "legendFormat": "P95",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "inference-prom"
+              },
+              "instant": false,
+              "range": true
+            },
+            {
+              "refId": "C",
+              "expr": "1000 * histogram_quantile(0.99, sum by(le) (rate(ml_prediction_duration_seconds_bucket{job=\"ml-inference\",stage=\"total\"}[1m])))",
+              "legendFormat": "P99",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "inference-prom"
+              },
+              "instant": false,
+              "range": true
+            }
+          ]
+        },
+        {
+          "id": 7,
+          "title": "Mean latency by stage \u00b7 1m",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "inference-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 12,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ms",
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "1000 * sum by(stage) (rate(ml_prediction_duration_seconds_sum{job=\"ml-inference\",stage!=\"total\"}[1m])) / sum by(stage) (rate(ml_prediction_duration_seconds_count{job=\"ml-inference\",stage!=\"total\"}[1m]))",
+              "legendFormat": "{{stage}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "inference-prom"
+              },
+              "instant": false,
+              "range": true
+            }
+          ]
+        },
+        {
+          "id": 8,
+          "title": "Requests by pod \u00b7 current counters",
+          "type": "bargauge",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "inference-prom"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 12,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "orientation": "horizontal",
+            "graphMode": "none",
+            "colorMode": "value",
+            "displayMode": "gradient"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by(pod) (ml_prediction_requests_total{job=\"ml-inference\"})",
+              "legendFormat": "{{pod}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "inference-prom"
+              },
+              "instant": true,
+              "range": false
+            }
+          ]
+        },
+        {
+          "id": 9,
+          "title": "In-flight predictions \u00b7 sampled every 5s",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "inference-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 20,
+            "w": 24,
+            "h": 7
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by(pod) (ml_prediction_in_flight{job=\"ml-inference\"})",
+              "legendFormat": "{{pod}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "inference-prom"
+              },
+              "instant": false,
+              "range": true
+            }
+          ]
+        }
+      ],
+      "editable": false
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: inference-grafana, namespace: default}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: inference-grafana}
+  template:
+    metadata:
+      labels: {app: inference-grafana}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 472
+        fsGroup: 472
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: grafana
+          image: grafana/grafana:13.2.4
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          env:
+            - name: GOMEMLIMIT
+              value: "512MiB"
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: inference-grafana-admin, key: password}
+            - {name: GF_USERS_ALLOW_SIGN_UP, value: "false"}
+            - {name: GF_ANALYTICS_REPORTING_ENABLED, value: "false"}
+            - {name: GF_PLUGINS_PREINSTALL_DISABLED, value: "true"}
+            - {name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH, value: /etc/inference/dashboard.json}
+          ports:
+            - {name: web, containerPort: 3000}
+          readinessProbe:
+            httpGet: {path: /api/health, port: web}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 500m, memory: 768Mi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/grafana/provisioning/datasources/inference.yaml, subPath: datasource.yaml}
+            - {name: config, mountPath: /etc/grafana/provisioning/dashboards/inference.yaml, subPath: provider.yaml}
+            - {name: config, mountPath: /etc/inference, readOnly: true}
+            - {name: data, mountPath: /var/lib/grafana}
+      volumes:
+        - name: config
+          configMap: {name: inference-grafana}
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: inference-grafana, namespace: default}
+spec:
+  selector: {app: inference-grafana}
+  ports:
+    - {port: 3000, targetPort: web}
