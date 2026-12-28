@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: ml-inference
+  labels:
+    app: ml-inference
+
+spec:
+  type: ClusterIP
+
+  selector:
+    app: ml-inference
+
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: http

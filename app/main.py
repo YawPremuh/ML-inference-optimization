@@ -41,6 +41,13 @@ class PredictionTiming:
 
             if message["type"] == "http.response.start":
 
+                pod_name = os.getenv("POD_NAME")
+
+                if pod_name:
+                    message.setdefault("headers", []).append(
+                        (b"x-pod-name", pod_name.encode("ascii"))
+                    )
+
                 timings["total"] = (
                     perf_counter() - start
                 ) * 1000
