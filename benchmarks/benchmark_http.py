@@ -64,7 +64,8 @@ def send_request(session, url, image_bytes):
 
     # Calculate uninstrumented server overhead
     measured = (
-        timings["decode"]
+        timings.get("queue", 0.0)
+        + timings["decode"]
         + timings["preprocess"]
         + timings["inference"]
         + timings["postprocess"]
@@ -158,6 +159,9 @@ def benchmark(name, url, image_bytes):
         "total",
         "client"
     ]
+
+    if all("queue" in row for row in measurements):
+        stages.insert(0, "queue")
 
     latency = {}
     for stage in stages:

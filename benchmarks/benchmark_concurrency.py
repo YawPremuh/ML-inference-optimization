@@ -96,7 +96,7 @@ def summarize(data, threads):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--smoke", action="store_true")
-    parser.add_argument("--image", choices=[IMAGE, ASYNC_IMAGE], default=IMAGE)
+    parser.add_argument("--image", choices=[IMAGE, ASYNC_IMAGE], default=ASYNC_IMAGE)
     args = parser.parse_args()
     sweep(None, [2] if args.smoke else [1, 2, 4, 8, 16], 32 if args.smoke else 320, args.image)
 
@@ -109,7 +109,7 @@ def sweep(folder, levels, count=320, expected_image=IMAGE):
     folder.mkdir(parents=True)
     print(folder, flush=True)
     image = Path("images/dog2.jpg").read_bytes()
-    k("run", client, "--image="+IMAGE, "--image-pull-policy=Never", "--restart=Never",
+    k("run", client, "--image="+expected_image, "--image-pull-policy=Never", "--restart=Never",
       '--overrides={"spec":{"automountServiceAccountToken":false,"activeDeadlineSeconds":1800}}',
       "--command", "--", "sleep", "1800")
     results = []
