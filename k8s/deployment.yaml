@@ -37,7 +37,7 @@ spec:
 
       containers:
         - name: inference
-          image: ml-inference:k8s-v1
+          image: ml-inference:metrics-v1
           imagePullPolicy: Never
 
           ports:
