@@ -13,7 +13,7 @@ KEY = "TORCH_INTRA_THREADS"
 # Each setting occupies each position once over four rounds.
 ORDER = [(0, 1, 4, 2), (1, 2, 0, 4), (2, 4, 1, 0), (4, 0, 2, 1)]
 
-CLIENT = r'''
+CLIENT_SETUP = r'''
 import http.client, json, sys, time
 pods = json.loads(sys.argv[1])
 body = (b'--sample\r\nContent-Disposition: form-data; name="file"; filename="dog2.jpg"\r\n'
@@ -46,6 +46,9 @@ def predict():
     finally:
         c.close()
 
+'''
+
+CLIENT = CLIENT_SETUP + r'''
 warm = [predict()[0] for _ in range(30)]
 if set(warm)!=set(pods):
     raise RuntimeError("Warmup missed a replica")
