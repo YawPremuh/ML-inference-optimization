@@ -1,7 +1,10 @@
 """One registry per serving process. Kubernetes supplies pod labels at scrape time."""
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram
 
+from app.resources import Resources
+
 registry = CollectorRegistry()
+registry.register(Resources())
 requests = Counter(
     "ml_prediction_requests_total", "Prediction requests by HTTP status.",
     ["runtime", "status"], registry=registry,

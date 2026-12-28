@@ -27,7 +27,7 @@ data:
       "uid": "ml-inference",
       "title": "ML Inference Operations",
       "schemaVersion": 39,
-      "version": 1,
+      "version": 2,
       "refresh": "10s",
       "time": {
         "from": "now-15m",
@@ -484,6 +484,288 @@ data:
             {
               "refId": "A",
               "expr": "sum by(pod) (ml_prediction_in_flight{job=\"ml-inference\"})",
+              "legendFormat": "{{pod}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "inference-prom"
+              },
+              "instant": false,
+              "range": true
+            }
+          ]
+        },
+        {
+          "id": 10,
+          "title": "CPU consumption \u00b7 cores",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "inference-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 27,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "rate(ml_cgroup_cpu_seconds_total[1m])",
+              "legendFormat": "{{pod}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "inference-prom"
+              },
+              "instant": false,
+              "range": true
+            }
+          ]
+        },
+        {
+          "id": 11,
+          "title": "CPU quota used \u00b7 1m",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "inference-prom"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 27,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "100 * rate(ml_cgroup_cpu_seconds_total[1m]) / ml_cgroup_cpu_limit_cores",
+              "legendFormat": "{{pod}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "inference-prom"
+              },
+              "instant": false,
+              "range": true
+            }
+          ]
+        },
+        {
+          "id": 12,
+          "title": "Throttled periods \u00b7 1m",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "inference-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 35,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "100 * rate(ml_cgroup_cpu_throttled_periods_total[1m]) / (rate(ml_cgroup_cpu_periods_total[1m]) > 0)",
+              "legendFormat": "{{pod}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "inference-prom"
+              },
+              "instant": false,
+              "range": true
+            }
+          ]
+        },
+        {
+          "id": 13,
+          "title": "Memory including cache",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "inference-prom"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 35,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes",
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ml_cgroup_memory_bytes",
+              "legendFormat": "{{pod}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "inference-prom"
+              },
+              "instant": false,
+              "range": true
+            }
+          ]
+        },
+        {
+          "id": 14,
+          "title": "Memory limit used",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "inference-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 43,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "100 * ml_cgroup_memory_bytes / ml_cgroup_memory_limit_bytes",
+              "legendFormat": "{{pod}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "inference-prom"
+              },
+              "instant": false,
+              "range": true
+            }
+          ]
+        },
+        {
+          "id": 15,
+          "title": "Cgroup accounting available \u00b7 1 = yes",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "inference-prom"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 43,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "ml_cgroup_available",
               "legendFormat": "{{pod}}",
               "datasource": {
                 "type": "prometheus",
